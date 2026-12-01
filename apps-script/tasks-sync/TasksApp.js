@@ -77,6 +77,7 @@ function tasksAppPush_(mode) {
   } while (pageL);
   flush();
   props.setProperty('TASKS_APP_LAST_PUSH', started);
+  if (mode === 'on') props.setProperty('TASKS_APP_FULL_ON', '1');   // the first 'on' run lists everything; later runs send only what changed
   return sent;
 }
 
