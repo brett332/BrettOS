@@ -342,6 +342,8 @@ function pollAll() {
   // RidgeCo Hub Improvements -> Google Tasks (Oct 14 2026). Reports its own problems (Hub_Applied tab + email);
   // wrapped so a failure here can never stop the sync above.
   try { applyHubImprovements_(); } catch (err) { Logger.log('applyHubImprovements_ failed: ' + err); }
+  // Tasks app bridge (Nov 30 2026, TasksApp.js): no-op until Brett taps Connect Google Tasks in the app; never throws.
+  syncWithTasksApp_();
 }
 
 /** Tasks -> Sheet, across every non-excluded list. Also callable manually. */
@@ -576,6 +578,7 @@ function buildProjectTaskNotes_(row) {
  *  never re-created, so this is safe to run on every poll). Rows with no List_Category are
  *  left alone — nothing to route into yet. */
 function pushProjectTasksToGoogle_() {
+  if (tasksAppOwnsGoogle_()) return;   // Nov 30 2026 (R33): once the Tasks app is on, it is the only writer into Google Tasks; this Sheet tab writer stands down
   const sheet = ensureProjectTaskColumns_();
   if (!sheet) return;
   const data = sheet.getDataRange().getValues();
@@ -930,7 +933,8 @@ function assignCategory(taskId, category, keyword) {
 /** Serves the review page. Deploy via Deploy -> New deployment -> Web app (see file
  *  header). Execute as: Me, so it always has your Tasks access regardless of who opens
  *  the URL — keep "Who has access" set to Only myself. */
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.connect) return tasksAppConnect_(e.parameter.connect);   // Tasks app tap-to-connect (TasksApp.js)
   const data = getReviewData_();
   const template = HtmlService.createTemplate(REVIEW_PAGE_HTML_);
   template.data = JSON.stringify(data);
