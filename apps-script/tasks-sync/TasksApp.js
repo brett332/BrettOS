@@ -53,7 +53,7 @@ function tasksAppGoogleBody_(op) {
 
 /** Push Google -> app. In import mode: everything, including hidden and completed. In on mode: what changed since last push (deleted shown). */
 function tasksAppPush_(mode) {
-  var props = tasksAppProps_(), since = mode === 'on' ? props.getProperty('TASKS_APP_LAST_PUSH') : null, started = new Date().toISOString();
+  var props = tasksAppProps_(), since = (mode === 'on' && props.getProperty('TASKS_APP_FULL_ON')) ? props.getProperty('TASKS_APP_LAST_PUSH') : null, started = new Date().toISOString();
   var lists = [], tasks = [], sent = 0;
   var flush = function () { if (!lists.length && !tasks.length) return; tasksAppFetch_('POST', '/tasks/sync/google', { lists: lists, tasks: tasks }); sent += tasks.length; lists = []; tasks = []; };
   var pageL = null;
@@ -77,6 +77,7 @@ function tasksAppPush_(mode) {
   } while (pageL);
   flush();
   props.setProperty('TASKS_APP_LAST_PUSH', started);
+  if (mode === 'on') props.setProperty('TASKS_APP_FULL_ON', '1');   // the first 'on' run lists everything; later runs send only what changed
   return sent;
 }
 
