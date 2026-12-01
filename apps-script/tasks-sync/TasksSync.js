@@ -578,6 +578,7 @@ function buildProjectTaskNotes_(row) {
  *  never re-created, so this is safe to run on every poll). Rows with no List_Category are
  *  left alone — nothing to route into yet. */
 function pushProjectTasksToGoogle_() {
+  if (tasksAppOwnsGoogle_()) return;   // Nov 30 2026 (R33): once the Tasks app is on, it is the only writer into Google Tasks; this Sheet tab writer stands down
   const sheet = ensureProjectTaskColumns_();
   if (!sheet) return;
   const data = sheet.getDataRange().getValues();
