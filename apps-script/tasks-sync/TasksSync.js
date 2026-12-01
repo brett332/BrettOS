@@ -933,7 +933,8 @@ function assignCategory(taskId, category, keyword) {
 /** Serves the review page. Deploy via Deploy -> New deployment -> Web app (see file
  *  header). Execute as: Me, so it always has your Tasks access regardless of who opens
  *  the URL — keep "Who has access" set to Only myself. */
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.connect) return tasksAppConnect_(e.parameter.connect);   // Tasks app tap-to-connect (TasksApp.js)
   const data = getReviewData_();
   const template = HtmlService.createTemplate(REVIEW_PAGE_HTML_);
   template.data = JSON.stringify(data);
