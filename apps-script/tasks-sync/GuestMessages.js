@@ -150,7 +150,7 @@ function parseVrbo_(subject, body, htmlBody) {
 /** Route one email to the right parser. */
 function parseGuestEmail_(from, subject, body, htmlBody) {
   const f = String(from || '').toLowerCase();
-  // Gmail delivers non-breaking / thin spaces around dates ("Feb\\u00a010 \\u2013 12"); normalize before matching.
+  // Gmail delivers non-breaking / thin spaces around dates; normalize them to plain spaces before matching.
   const SP = new RegExp('[' + String.fromCharCode(0xa0, 0x2007, 0x2009, 0x202f) + ']', 'g');
   subject = String(subject || '').replace(SP, ' ');
   body = String(body || '').replace(SP, ' ');
