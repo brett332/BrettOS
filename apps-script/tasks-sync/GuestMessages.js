@@ -243,9 +243,15 @@ function pollGuestMessages_() {
     }
 
     if (rows.length) {
-      rows.sort((a, b) => a[0] - b[0]);
-      sh.getRange(sh.getLastRow() + 1, 1, rows.length, GUEST_MSG_COLS.length).setValues(rows);
-      sh.getRange(2, 1, sh.getLastRow() - 1, GUEST_MSG_COLS.length).sort({ column: 1, ascending: false });
+      // Newest at the top without sorting the whole tab. Backfill batches arrive newest-first, so they are
+      // appended below; once caught up, new messages are inserted at the top.
+      rows.sort((a, b) => b[0] - a[0]);
+      if (backfillDone) {
+        sh.insertRowsBefore(2, rows.length);
+        sh.getRange(2, 1, rows.length, GUEST_MSG_COLS.length).setValues(rows);
+      } else {
+        sh.getRange(sh.getLastRow() + 1, 1, rows.length, GUEST_MSG_COLS.length).setValues(rows);
+      }
       added = rows.length;
     }
     props.setProperty('GUEST_MSG_EMPTY_IDS', JSON.stringify(Array.from(emptyIds).slice(-2000)));
