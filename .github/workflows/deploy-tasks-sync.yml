@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps-script/tasks-sync/**'
       - '.github/scripts/deploy-apps-script.js'
+      - '.github/scripts/apps-script-common.js'
       - '.github/workflows/deploy-tasks-sync.yml'
   workflow_dispatch: {}
 
@@ -13,8 +14,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout (full history, needed for the drift check)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -25,8 +28,9 @@ jobs:
         run: npm install googleapis
         working-directory: .github/scripts
 
-      - name: Deploy via Apps Script API (service account)
+      - name: Drift-checked deploy via Apps Script API (service account)
         working-directory: .github/scripts
         run: node deploy-apps-script.js
         env:
           APPSSCRIPT_SA_KEY_B64: ${{ secrets.APPSSCRIPT_SA_KEY_B64 }}
+          BASE_SHA: ${{ github.event.before }}
