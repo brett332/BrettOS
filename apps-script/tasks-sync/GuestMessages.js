@@ -194,6 +194,12 @@ function pollGuestMessages_() {
   let added = 0, review = 0, skippedEmpty = 0, scanned = 0;
   try {
     const sh = guestMsgSheet_();
+    // One-time rebuild when the parser changes (only script-written rows; run before anyone fills Topic/Follow_Up/Notes).
+    if (props.getProperty('GUEST_MSG_PARSER_VERSION') !== GUEST_MSG_PARSER_VERSION) {
+      if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+      ['GUEST_MSG_BACKFILL_DONE', 'GUEST_MSG_BACKFILL_START', 'GUEST_MSG_EMPTY_IDS'].forEach(k => props.deleteProperty(k));
+      props.setProperty('GUEST_MSG_PARSER_VERSION', GUEST_MSG_PARSER_VERSION);
+    }
     const idCol = GUEST_MSG_COLS.indexOf('Gmail_Message_ID') + 1;
     const last = sh.getLastRow();
     const seen = new Set(last > 1 ? sh.getRange(2, idCol, last - 1, 1).getValues().map(r => String(r[0])) : []);
