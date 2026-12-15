@@ -103,8 +103,8 @@ function parseAirbnbAutomated_(subject, body) {
   m = String(body).match(/CONFIRMATION CODE\s*\n\s*([A-Z0-9]{6,})/);
   const thread = airbnbThreadId_(body);
   out.ref = [m ? 'conf ' + m[1] : '', thread].filter(Boolean).join(' / ');
-  m = String(body).match(/Check-in Checkout\s*\n\s*\n\s*([^\n]+)/);
-  out.dates = m ? m[1].trim() : airbnbSubjectDates_(s);
+  m = String(body).match(/Check-in[ \t]+Checkout[ \t]*\r?\n\s*([^\n]+)/);
+  out.dates = m ? m[1].replace(/\s+/g, ' ').trim() : airbnbSubjectDates_(s);
 
   const lines = String(body || '').split('\n');
   const start = lines.findIndex(l => /Identity verified/.test(l));
