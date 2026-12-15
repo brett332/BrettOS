@@ -1,0 +1,41 @@
+name: Pull live Apps Script into repo
+
+# Read-only on Google: copies every file of the live BrettOS master Apps Script project into
+# apps-script/tasks-sync/ and commits the result back to the same branch for review.
+# Trigger: push to a branch named sync/apps-script-live..., or run by hand on such a branch.
+on:
+  push:
+    branches: ['sync/apps-script-live**']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install googleapis
+        working-directory: .github/scripts
+
+      - name: Pull live files
+        working-directory: .github/scripts
+        run: node pull-apps-script.js
+        env:
+          APPSSCRIPT_SA_KEY_B64: ${{ secrets.APPSSCRIPT_SA_KEY_B64 }}
+
+      - name: Commit pulled files to this branch
+        run: |
+          git config user.name "apps-script-live-sync[bot]"
+          git config user.email "apps-script-live-sync@users.noreply.github.com"
+          git add apps-script/tasks-sync
+          if git diff --cached --quiet; then echo "Repo already matches live."; exit 0; fi
+          git commit -m "Pull live Apps Script project into repo ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git push

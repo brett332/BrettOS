@@ -1,110 +1,79 @@
 #!/usr/bin/env node
 /**
- * Deploys apps-script/tasks-sync/{TasksSync.js,appsscript.json} to the live,
- * container-bound Apps Script project using a Google service account —
- * no clasp, no OAuth-as-a-human-user, no reauth policy to trip over.
+ * Deploys EVERY file in apps-script/tasks-sync/ (.js / .json / .html) to the live, container-bound
+ * Apps Script project via a Google service account (no clasp, no human OAuth session).
  *
- * Auth: reads the full service-account JSON key from the
- * APPSSCRIPT_SA_KEY_B64 env var (base64-encoded). This must only ever be
- * set as a GitHub Actions secret and decoded inside the runner — never
- * pasted in chat, never handled client-side in a browser.
+ * DRIFT GUARD (Dec 15 2026): the live project gets edited directly in the editor sometimes
+ * (e.g. the Dec 4 LIST_CACHE_ quota fix, the Dec 15 guest-message install). The old version of
+ * this script replaced live files with git's copy no matter what, which would have silently
+ * erased those edits. Now, before writing anything, each live file must equal either
+ *   - what git deployed last time (BASE_SHA), so it's safe to update, or
+ *   - what we're about to deploy, so there's nothing to change.
+ * Anything else = edited outside git -> the job FAILS LOUDLY and changes nothing. Fix by running
+ * the "Pull live Apps Script into repo" workflow (push to a sync/apps-script-live* branch), review,
+ * merge, and re-run.
  *
- * Safety: script.projects.updateContent() REPLACES the entire project's
- * file set. Code.gs (Brett's original setup script) is NOT tracked in
- * this repo, so we first fetch the project's current files and merge our
- * two tracked files into that set rather than overwriting it wholesale.
+ * Auth requirements (one-time, already done Sep 28 2026): Apps Script API toggle on for Brett,
+ * domain-wide delegation for the service account with BOTH script.projects and
+ * script.deployments scopes. Key lives only in the APPSSCRIPT_SA_KEY_B64 GitHub secret.
  *
- * First live run via service account: 2026-09-28.
- * Retry after domain-wide delegation propagation: 2026-09-28.
+ * Env: APPSSCRIPT_SA_KEY_B64 (required), BASE_SHA (commit deployed before this push),
+ *      DRY_RUN=1 (check only, write nothing).
  */
-
-const fs = require('fs');
+const { execSync } = require('child_process');
 const path = require('path');
-const { google } = require('googleapis');
+const { SCRIPT_ID, DEPLOYMENT_ID, SRC_REL, EXT_BY_TYPE, listRepoFiles, checkDrift, scriptClient } = require('./apps-script-common');
 
-const SCRIPT_ID = '1GnQ5-6PalnMFADIwjQKDzkEF5cbhqR-APvUHgd7g0CKb48CsOQJVV3YD';
-const DEPLOYMENT_ID = 'AKfycbwboTdUJ3datXm7R2XTn3gyaYPxhEWbz7iIPyAZJvO-b3RaOo8zueFZqQGxTT6loPGsug';
-// This file lives at .github/scripts/deploy-apps-script.js in the repo,
-// so the tracked source files are two levels up, under apps-script/tasks-sync.
-const SRC_DIR = path.join(__dirname, '..', '..', 'apps-script', 'tasks-sync');
-
-// name -> { localFile, type }
-const TRACKED_FILES = {
-  TasksSync: { localFile: 'TasksSync.js', type: 'SERVER_JS' },
-  appsscript: { localFile: 'appsscript.json', type: 'JSON' },
-};
+function baseSource(baseSha, name, type) {
+  if (!baseSha || /^0+$/.test(baseSha)) return null;
+  const p = `${SRC_REL}/${name}${EXT_BY_TYPE[type] || ''}`;
+  try {
+    return execSync(`git show ${baseSha}:${p}`, { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  } catch (e) { return null; } // not in git at base
+}
 
 async function main() {
-  const keyB64 = process.env.APPSSCRIPT_SA_KEY_B64;
-  if (!keyB64) {
-    throw new Error('APPSSCRIPT_SA_KEY_B64 env var is empty or not set. This must be a GitHub Actions secret.');
+  const dryRun = process.env.DRY_RUN === '1';
+  let baseSha = (process.env.BASE_SHA || '').trim();
+  if (!baseSha || /^0+$/.test(baseSha)) {   // manual run: compare against the previous commit
+    try { baseSha = execSync('git rev-parse HEAD^', { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8' }).trim(); } catch (e) { baseSha = ''; }
   }
-  const key = JSON.parse(Buffer.from(keyB64, 'base64').toString('utf8'));
+  console.log(`Drift check base: ${baseSha || '(none)'}`);
+  const head = listRepoFiles();
+  console.log(`Repo files: ${head.map(f => f.file).join(', ')}`);
 
-  // The Apps Script API requires a real Workspace user identity, not a bare
-  // service account — so this impersonates Brett via domain-wide delegation
-  // (configured in the GCP console + admin.google.com, not here).
-  const auth = new google.auth.JWT({
-    email: key.client_email,
-    key: key.private_key,
-    // script.projects covers file/version edits; deployments.update needs the
-    // separate script.deployments scope, or it fails with
-    // ACCESS_TOKEN_SCOPE_INSUFFICIENT even though everything else succeeds.
-    // Both scopes must also be authorized (comma-separated) for this service
-    // account's Client ID in admin.google.com's Domain-wide Delegation settings.
-    scopes: [
-      'https://www.googleapis.com/auth/script.projects',
-      'https://www.googleapis.com/auth/script.deployments',
-    ],
-    subject: 'brett@bmoremanagement.com',
-  });
-  await auth.authorize();
-  console.log(`Authenticated as ${key.client_email}, impersonating brett@bmoremanagement.com`);
+  const script = await scriptClient();
+  const { data } = await script.projects.getContent({ scriptId: SCRIPT_ID });
+  const live = (data.files || []).map(f => ({ name: f.name, type: f.type, source: f.source }));
+  console.log(`Live files: ${live.map(f => f.name).join(', ')}`);
 
-  const script = google.script({ version: 'v1', auth });
+  const base = {};
+  for (const f of live) base[f.name] = baseSource(baseSha, f.name, f.type);
+  const { drift, unchanged } = checkDrift(live, head, base);
 
-  // 1. Fetch existing project content so we don't clobber untracked files (Code.gs).
-  const { data: existing } = await script.projects.getContent({ scriptId: SCRIPT_ID });
-  const existingFiles = existing.files || [];
-  console.log(`Existing project files: ${existingFiles.map(f => f.name).join(', ')}`);
-
-  // 2. Build merged file list: keep everything not tracked here, replace/add tracked files.
-  const trackedNames = new Set(Object.keys(TRACKED_FILES));
-  const merged = existingFiles.filter(f => !trackedNames.has(f.name));
-
-  for (const [name, { localFile, type }] of Object.entries(TRACKED_FILES)) {
-    const source = fs.readFileSync(path.join(SRC_DIR, localFile), 'utf8');
-    merged.push({ name, type, source });
-    console.log(`Prepared ${localFile} -> project file "${name}" (${type}, ${source.length} bytes)`);
+  if (drift.length) {
+    console.error(`DRIFT: these live files were edited outside git and would be overwritten: ${drift.join(', ')}`);
+    console.error('Nothing was changed. Run the "Pull live Apps Script into repo" workflow, review the diff, merge it, then deploy again.');
+    process.exit(1);
   }
+  if (unchanged) { console.log('Live project already matches the repo exactly. Nothing to deploy.'); return; }
+  if (dryRun) { console.log('DRY_RUN: drift check passed; would deploy the repo files above.'); return; }
 
-  // 3. Push the merged file set.
   await script.projects.updateContent({
     scriptId: SCRIPT_ID,
-    requestBody: { files: merged },
+    requestBody: { files: head.map(f => ({ name: f.name, type: f.type, source: f.source })) },
   });
   console.log('updateContent succeeded.');
 
-  // 4. Create a new version.
   const timestamp = new Date().toISOString();
   const { data: version } = await script.projects.versions.create({
-    scriptId: SCRIPT_ID,
-    requestBody: { description: `auto-deploy ${timestamp}` },
+    scriptId: SCRIPT_ID, requestBody: { description: `auto-deploy ${timestamp}` },
   });
   console.log(`Created version ${version.versionNumber}`);
 
-  // 5. Point the existing deployment at the new version.
   await script.projects.deployments.update({
-    scriptId: SCRIPT_ID,
-    deploymentId: DEPLOYMENT_ID,
-    requestBody: {
-      deploymentConfig: {
-        scriptId: SCRIPT_ID,
-        versionNumber: version.versionNumber,
-        manifestFileName: 'appsscript',
-        description: `auto-deploy ${timestamp}`,
-      },
-    },
+    scriptId: SCRIPT_ID, deploymentId: DEPLOYMENT_ID,
+    requestBody: { deploymentConfig: { scriptId: SCRIPT_ID, versionNumber: version.versionNumber, manifestFileName: 'appsscript', description: `auto-deploy ${timestamp}` } },
   });
   console.log(`Deployment ${DEPLOYMENT_ID} now points at version ${version.versionNumber}. Done.`);
 }
