@@ -218,7 +218,7 @@ function pollGuestMessages_() {
       const threads = GmailApp.search(query, start, GUEST_MSG_PAGE);
       if (!threads.length) break;
       for (const thread of threads) {
-        if (Date.now() - started > GUEST_MSG_TIME_BUDGET_MS) { timedOut = true; break outer; }
+        if (Date.now() - started > GUEST_MSG_TIME_BUDGET_MS || rows.length >= GUEST_MSG_MAX_PER_RUN) { timedOut = true; break outer; }
         let threadHadOne = false;
         for (const msg of thread.getMessages()) {
           const id = msg.getId();
