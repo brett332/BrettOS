@@ -8,7 +8,7 @@
  *   - Airbnb opening notes ......... from automated@airbnb.com (inquiry, booking request, booking confirmed)
  *   - Vrbo guest messages .......... from sender@messages.homeaway.com ("X has replied to your message")
  *
- * Runs from pollAll() every 15 minutes (no trigger of its own, no new OAuth scope: it only uses
+ * Runs at the END of pollAll() every 15 minutes (no trigger of its own, no new OAuth scope: it only uses
  * GmailApp + SpreadsheetApp.getActive(), which this project already holds). The first runs work
  * through the whole mailbox history (time-boxed per run); after that it only looks at the last 3 days.
  *
