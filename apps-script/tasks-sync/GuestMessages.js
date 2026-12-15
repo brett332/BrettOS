@@ -150,6 +150,10 @@ function parseVrbo_(subject, body, htmlBody) {
 /** Route one email to the right parser. */
 function parseGuestEmail_(from, subject, body, htmlBody) {
   const f = String(from || '').toLowerCase();
+  // Gmail delivers non-breaking / thin spaces around dates ("Feb 10 – 12"); normalize before matching.
+  const SP = /[    ]/g;
+  subject = String(subject || '').replace(SP, ' ');
+  body = String(body || '').replace(SP, ' ');
   if (f.indexOf('express@airbnb.com') >= 0) return parseAirbnbExpress_(subject, body);
   if (f.indexOf('automated@airbnb.com') >= 0) return parseAirbnbAutomated_(subject, body);
   if (f.indexOf('homeaway.com') >= 0 || f.indexOf('vrbo.com') >= 0) return parseVrbo_(subject, body, htmlBody);
