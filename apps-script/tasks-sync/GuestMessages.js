@@ -34,8 +34,10 @@ const GUEST_MSG_COLS = [
 const GUEST_MSG_QUERY =
   '(from:express@airbnb.com OR from:sender@messages.homeaway.com OR ' +
   '(from:automated@airbnb.com subject:(inquiry OR "Reservation Request" OR "Reservation confirmed")))';
-const GUEST_MSG_TIME_BUDGET_MS = 45 * 1000;
+const GUEST_MSG_TIME_BUDGET_MS = 25 * 1000;   // keeps pollAll well inside its limits
+const GUEST_MSG_MAX_PER_RUN = 60;             // small writes: the Dec 15 first run timed out the Sheets service with one huge write + sort
 const GUEST_MSG_PAGE = 50;
+const GUEST_MSG_PARSER_VERSION = '3';         // bump to make the script clear its rows once and re-harvest with a fixed parser
 
 // ---------- pure helpers (testable) ----------
 
