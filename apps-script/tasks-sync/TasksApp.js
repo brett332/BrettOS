@@ -10,7 +10,7 @@
  */
 var TASKS_APP_WORKER_ = 'https://maintenance-hub.brett-2f8.workers.dev';
 var TASKS_APP_MAX_WRITES_ = 40;          // Google writes per run (gate D3)
-var TASKS_APP_MAX_MS_ = 270000;          // 4.5 minutes per run (R22)
+var TASKS_APP_MAX_MS_ = 180000;          // 3 minutes per run (R22; cut from 4.5 when pollAll went to 15 min)
 var TASKS_APP_PUSH_CHUNK_ = 150;
 
 function tasksAppProps_() { return PropertiesService.getScriptProperties(); }

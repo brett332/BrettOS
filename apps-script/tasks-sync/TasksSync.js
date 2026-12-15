@@ -221,12 +221,13 @@ function ensureEmailLabels_() {
   });
 }
 
-/** All task lists in the account, keyed by title, refreshed fresh every call (no caching —
- *  avoids staleness bugs right after a list is created). */
+var LIST_CACHE_ = null;  // execution-scoped: Apps Script resets globals on every run
+/** All task lists in the account, keyed by title, cached per execution (a new list created in this run —
+ *  is written straight into the cache, so there is no staleness). */
 function listTaskListsByTitle_() {
-  const lists = Tasks.Tasklists.list({ maxResults: 100 }).items || [];
+  if (LIST_CACHE_) return LIST_CACHE_; const lists = Tasks.Tasklists.list({ maxResults: 100 }).items || [];
   const byTitle = {};
-  lists.forEach(l => { byTitle[l.title] = l.id; });
+  lists.forEach(l => { byTitle[l.title] = l.id; }); LIST_CACHE_ = byTitle;
   return byTitle;
 }
 
@@ -236,7 +237,7 @@ function listTaskListsByTitle_() {
 function getOrCreateListId_(title) {
   const byTitle = listTaskListsByTitle_();
   if (byTitle[title]) return byTitle[title];
-  const created = Tasks.Tasklists.insert({ title: title });
+  const created = Tasks.Tasklists.insert({ title: title }); if (LIST_CACHE_) LIST_CACHE_[title] = created.id;
   Logger.log(`Created new Tasks list: "${title}" (${created.id})`);
   return created.id;
 }
@@ -344,6 +345,8 @@ function pollAll() {
   try { applyHubImprovements_(); } catch (err) { Logger.log('applyHubImprovements_ failed: ' + err); }
   // Tasks app bridge (Nov 30 2026, TasksApp.js): no-op until Brett taps Connect Google Tasks in the app; never throws.
   syncWithTasksApp_();
+  // Cabin guest messages -> Guest_Messages tab (Dec 15 2026, GuestMessages.gs). Last, so it never delays or crowds the Tasks sync; never throws.
+  try { pollGuestMessages_(); } catch (err) { Logger.log('pollGuestMessages_ failed: ' + err); }
 }
 
 /** Tasks -> Sheet, across every non-excluded list. Also callable manually. */
